@@ -2,10 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SyncMailPoetSubscriber;
 use App\Models\Member;
 use App\Models\User;
+use App\Services\MailPoet;
+use App\Services\MailPoetApiException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class MemberTest extends TestCase
@@ -170,6 +174,64 @@ class MemberTest extends TestCase
                 && $request['email'] === 'nouveau@exemple.org',
         ]);
         Http::assertSentCount(2);
+    }
+
+    public function test_the_mailpoet_sync_is_queued_not_run_inline(): void
+    {
+        Queue::fake();
+        Http::fake();
+        $this->withMailPoetConfig();
+
+        $user = User::factory()->create();
+        $this->actingAs($user)->postJson('/api/members', [
+            'morphy' => 'phy',
+            'firstname' => 'Jean',
+            'lastname' => 'Dupont',
+            'email' => 'jean@exemple.org',
+        ])->assertCreated();
+
+        Queue::assertPushed(SyncMailPoetSubscriber::class, fn (SyncMailPoetSubscriber $job) => $job->memberId === 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_the_mailpoet_job_ignores_already_subscribed_addresses(): void
+    {
+        $this->withMailPoetBridge();
+
+        $member = Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+
+        Http::fake([
+            'wp.exemple.org/wp-json/miniadherent/v1/*' => Http::response([
+                'code' => 'mailpoet_api_error',
+                'message' => 'Another subscriber with the same email already exists.',
+                'data' => ['status' => 400, 'mailpoet_code' => 12],
+            ], 400),
+        ]);
+
+        (new SyncMailPoetSubscriber($member->id))->handle(new MailPoet());
+    }
+
+    public function test_the_mailpoet_job_throws_on_unexpected_failure_so_it_is_retried(): void
+    {
+        $this->withMailPoetBridge();
+
+        $member = Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+
+        Http::fake([
+            'wp.exemple.org/wp-json/miniadherent/v1/*' => Http::response('Service Unavailable', 503),
+        ]);
+
+        $this->expectException(MailPoetApiException::class);
+
+        (new SyncMailPoetSubscriber($member->id))->handle(new MailPoet());
+    }
+
+    private function withMailPoetConfig(): void
+    {
+        config([
+            'services.mailpoet.url' => 'https://wp.exemple.org',
+            'services.mailpoet.key' => 'secret',
+        ]);
     }
 
     private function withMailPoetBridge(): void

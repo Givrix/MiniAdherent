@@ -4,7 +4,6 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 
 class MailPoet
 {
@@ -40,11 +39,14 @@ class MailPoet
             return;
         }
 
-        throw new RuntimeException(sprintf(
-            "HTTP %d : %s",
-            $response->status(),
-            $response->json('message') ?? 'erreur inconnue',
-        ));
+        throw new MailPoetApiException(
+            sprintf(
+                "HTTP %d : %s",
+                $response->status(),
+                $response->json('message') ?? 'erreur inconnue',
+            ),
+            (int) $response->json('data.mailpoet_code'),
+        );
     }
 
     private function listId(): string
@@ -56,7 +58,7 @@ class MailPoet
         $response = $this->get('/lists');
 
         if (! $response->successful()) {
-            throw new RuntimeException(sprintf(
+            throw new MailPoetApiException(sprintf(
                 "GET /lists a échoué (HTTP %d) : %s",
                 $response->status(),
                 $response->json('message') ?? 'erreur inconnue',
@@ -68,7 +70,7 @@ class MailPoet
             ->values();
 
         if ($lists->isEmpty()) {
-            throw new RuntimeException('Aucune liste MailPoet disponible sur le site WordPress.');
+            throw new MailPoetApiException('Aucune liste MailPoet disponible sur le site WordPress.');
         }
 
         $this->listId = (string) $lists->first()['id'];

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SyncMailPoetSubscriber;
 use App\Models\Member;
 use App\Services\MailPoet;
 use App\Services\SubscriptionPeriod;
@@ -118,8 +119,9 @@ class MemberController extends Controller
     }
 
     /**
-     * Synchronise l'adresse email vers MailPoet à chaque nouvelle adhésion ou modification d'email.
-     * Ne bloque jamais l'enregistrement de l'adhérent en cas d'échec de la newsletter.
+     * Synchronise l'adresse email vers MailPoet à chaque nouvelle adhésion ou modification d'email,
+     * via une tâche en file (retry automatique si le WordPress est indisponible).
+     * Ne bloque jamais l'enregistrement de l'adhérent.
      */
     private function syncNewsletter(Member $member, ?string $previousEmail = null): void
     {
@@ -131,18 +133,10 @@ class MemberController extends Controller
             return;
         }
 
-        if (filled($member->firstname)) {
-            [$firstName, $lastName] = [$member->firstname, $member->lastname];
-        } elseif (filled($member->pseudo)) {
-            [$firstName, $lastName] = [$member->pseudo, null];
-        } else {
-            [$firstName, $lastName] = [null, null];
-        }
-
         try {
-            $this->mailpoet->subscribe($member->email, $firstName, $lastName);
+            SyncMailPoetSubscriber::dispatch($member->id);
         } catch (Throwable $e) {
-            Log::warning("Synchronisation MailPoet impossible pour {$member->email} : {$e->getMessage()}");
+            Log::warning("File MailPoet indisponible pour {$member->email} : {$e->getMessage()}");
         }
     }
 

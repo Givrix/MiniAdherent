@@ -114,8 +114,17 @@ Comportement :
 - déclenchée à chaque **création d'adhérent** et à chaque **modification d'adresse email** (pas à l'import CSV) ;
 - si l'adhérent n'a que pseudo et email, le pseudo sert de Prénom et le Nom reste vide ;
 - l'inscription à la liste se fait sur la **seule liste en place**, référencée par `getLists` ;
-- un échec (WordPress injoignable, refus MailPoet) est journalisé sans jamais bloquer l'enregistrement de l'adhérent ;
 - un adhérent déjà inscrit (erreur MailPoet n° 12) est simplement ignoré.
+
+La synchronisation passe par une **file de tâches** (`App\Jobs\SyncMailPoetSubscriber`) : si le WordPress est
+indisponible, les requêtes non abouties restent en attente et sont retentées automatiquement (5 tentatives,
+backoff 1 min / 5 min / 30 min / 2 h), puis rejoint la table `failed_jobs` en dernier recours. Les erreurs
+« déjà inscrit » (code 12) ne sont jamais retentées. La file s'appuie sur `QUEUE_CONNECTION=database` : un
+worker doit être actif en production :
+
+```sh
+php artisan queue:work   # ou un service supervisor/systemd dédié
+```
 
 ## Dépannage
 

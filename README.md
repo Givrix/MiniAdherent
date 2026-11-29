@@ -126,6 +126,15 @@ worker doit être actif en production :
 php artisan queue:work   # ou un service supervisor/systemd dédié
 ```
 
+Pour rejouer la synchronisation de tous les adhérents disposant d'une adresse email (par exemple après une
+indisponibilité prolongée du WordPress, ou un correctif sur la passerelle) :
+
+```sh
+php artisan mailpoet:sync
+```
+
+La commande est idempotente : les adresses déjà inscrites dans MailPoet (code 12) sont ignorées.
+
 ## Dépannage
 
 **`ViteManifestNotFoundException` (manifest.json introuvable)** : les assets front

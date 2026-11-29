@@ -226,6 +226,22 @@ class MemberTest extends TestCase
         (new SyncMailPoetSubscriber($member->id))->handle(new MailPoet());
     }
 
+    public function test_the_mailpoet_resync_command_queues_only_members_with_an_email(): void
+    {
+        Queue::fake();
+        Http::fake();
+        $this->withMailPoetConfig();
+
+        Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+        Member::create(['morphy' => 'phy', 'pseudo' => 'jojo', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+
+        $this->artisan('mailpoet:sync')->assertSuccessful();
+
+        Queue::assertPushed(SyncMailPoetSubscriber::class, 1);
+        Queue::assertPushed(SyncMailPoetSubscriber::class, fn (SyncMailPoetSubscriber $job) => $job->memberId === 1);
+        Http::assertNothingSent();
+    }
+
     private function withMailPoetConfig(): void
     {
         config([

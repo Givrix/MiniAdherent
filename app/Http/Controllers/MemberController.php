@@ -3,14 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Models\Member;
+use App\Services\MailPoet;
 use App\Services\SubscriptionPeriod;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class MemberController extends Controller
 {
+    public function __construct(private MailPoet $mailpoet)
+    {
+    }
+
     public function page(Request $request)
     {
         $public = auth()->guest() || $request->query('mode') === 'self';
@@ -69,6 +76,7 @@ class MemberController extends Controller
         }
 
         $member = Member::create($data);
+        $this->syncNewsletter($member);
 
         return response()->json(auth()->check() ? $member : $this->masked($member), 201);
     }
@@ -89,6 +97,7 @@ class MemberController extends Controller
     public function update(Request $request, Member $member): JsonResponse
     {
         $data = $this->validated($request);
+        $previousEmail = $member->email;
 
         $this->rejectDuplicates($data, $member->id);
 
@@ -103,8 +112,38 @@ class MemberController extends Controller
         }
 
         $member->update($data);
+        $this->syncNewsletter($member, $previousEmail);
 
         return response()->json($member);
+    }
+
+    /**
+     * Synchronise l'adresse email vers MailPoet à chaque nouvelle adhésion ou modification d'email.
+     * Ne bloque jamais l'enregistrement de l'adhérent en cas d'échec de la newsletter.
+     */
+    private function syncNewsletter(Member $member, ?string $previousEmail = null): void
+    {
+        if (! $this->mailpoet->enabled() || blank($member->email)) {
+            return;
+        }
+
+        if ($previousEmail !== null && $previousEmail === $member->email) {
+            return;
+        }
+
+        if (filled($member->firstname)) {
+            [$firstName, $lastName] = [$member->firstname, $member->lastname];
+        } elseif (filled($member->pseudo)) {
+            [$firstName, $lastName] = [$member->pseudo, null];
+        } else {
+            [$firstName, $lastName] = [null, null];
+        }
+
+        try {
+            $this->mailpoet->subscribe($member->email, $firstName, $lastName);
+        } catch (Throwable $e) {
+            Log::warning("Synchronisation MailPoet impossible pour {$member->email} : {$e->getMessage()}");
+        }
     }
 
     public function destroy(Member $member): JsonResponse

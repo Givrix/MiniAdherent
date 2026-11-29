@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Member;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class MemberTest extends TestCase
@@ -80,6 +81,110 @@ class MemberTest extends TestCase
         $this->getJson('/api/members?lastname=dupont')
             ->assertOk()
             ->assertJsonPath('0.firstname', 'Jean');
+    }
+
+    public function test_a_new_member_with_an_email_is_subscribed_to_mailpoet(): void
+    {
+        $this->withMailPoetBridge();
+
+        $user = User::factory()->create();
+        $this->actingAs($user)->postJson('/api/members', [
+            'morphy' => 'phy',
+            'firstname' => 'Jean',
+            'lastname' => 'Dupont',
+            'email' => 'jean@exemple.org',
+            'subscription_date' => '2026-03-15',
+        ])->assertCreated();
+
+        Http::assertSentInOrder([
+            fn ($request) => str_ends_with($request->url(), '/wp-json/miniadherent/v1/lists'),
+            fn ($request) => str_ends_with($request->url(), '/wp-json/miniadherent/v1/subscribers')
+                && $request['email'] === 'jean@exemple.org'
+                && $request['first_name'] === 'Jean'
+                && $request['last_name'] === 'Dupont'
+                && $request['lists'] === ['3']
+                && $request['send_confirmation_email'] === true
+                && $request['schedule_welcome_email'] === true,
+        ]);
+    }
+
+    public function test_a_member_known_only_by_pseudo_uses_it_as_first_name(): void
+    {
+        $this->withMailPoetBridge();
+
+        $user = User::factory()->create();
+        $this->actingAs($user)->postJson('/api/members', [
+            'morphy' => 'phy',
+            'pseudo' => 'jojo',
+            'email' => 'jojo@exemple.org',
+        ])->assertCreated();
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/wp-json/miniadherent/v1/subscribers')
+            && $request['first_name'] === 'jojo'
+            && $request['last_name'] === null);
+    }
+
+    public function test_newsletter_sync_is_disabled_without_bridge_configuration(): void
+    {
+        Http::fake();
+
+        $user = User::factory()->create();
+        $this->actingAs($user)->postJson('/api/members', [
+            'morphy' => 'phy',
+            'firstname' => 'Jean',
+            'lastname' => 'Dupont',
+            'email' => 'jean@exemple.org',
+        ])->assertCreated();
+
+        Http::assertNothingSent();
+    }
+
+    public function test_only_an_email_change_resubscribes_to_mailpoet(): void
+    {
+        $this->withMailPoetBridge();
+
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $member = Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+
+        $this->putJson("/api/members/{$member->id}", [
+            'morphy' => 'phy',
+            'firstname' => 'Jean',
+            'lastname' => 'DUPONT',
+            'email' => 'nouveau@exemple.org',
+            'subscription_date' => '2026-05-01',
+        ])->assertOk();
+
+        $this->putJson("/api/members/{$member->id}", [
+            'morphy' => 'phy',
+            'firstname' => 'Jean',
+            'lastname' => 'DUPONT',
+            'email' => 'nouveau@exemple.org',
+            'subscription_date' => '2026-05-01',
+        ])->assertOk();
+
+        Http::assertSentInOrder([
+            fn ($request) => str_ends_with($request->url(), '/wp-json/miniadherent/v1/lists'),
+            fn ($request) => str_ends_with($request->url(), '/wp-json/miniadherent/v1/subscribers')
+                && $request['email'] === 'nouveau@exemple.org',
+        ]);
+        Http::assertSentCount(2);
+    }
+
+    private function withMailPoetBridge(): void
+    {
+        config([
+            'services.mailpoet.url' => 'https://wp.exemple.org',
+            'services.mailpoet.key' => 'secret',
+        ]);
+
+        Http::fake([
+            'wp.exemple.org/wp-json/miniadherent/v1/lists' => Http::response([
+                ['id' => '3', 'name' => 'Newsletter', 'deleted_at' => null],
+            ]),
+            'wp.exemple.org/wp-json/miniadherent/v1/subscribers' => Http::response(['id' => 42], 201),
+        ]);
     }
 
     public function test_it_creates_a_physical_member_with_a_one_year_subscription(): void

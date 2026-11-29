@@ -17,6 +17,8 @@
 - Recherche en direct des adhérents au fil de la saisie pour éviter les doublons ; champs tous vides (mode connecté), la recherche liste les fiches sans date d'adhésion encore à compléter. La liste se rafraîchit automatiquement toutes les 30 s en mode connecté : une nouvelle auto-inscription apparaît sans recharger la page.
 - Blocage des doublons à la création comme à l'édition : pseudo identique refusé quand l'identité repose sur le pseudo seul (prénom et nom vides), email identique refusé (comparaison insensible à la casse). Un tip ambre « Membre déjà existant » s'affiche sous les champs concernés au fil de la saisie.
 - Fiche adhérent, édition et suppression.
+- **Synchronisation newsletter MailPoet** (optionnelle) : à chaque nouvelle adhésion ou modification d'une adresse
+  email, l'adresse est inscrite à la liste unique du site WordPress (voir « Synchronisation MailPoet » ci-dessous).
 - Aucune gestion de montant ni de paiement : les cotisations sont saisies directement dans Dolibarr.
 
 ## Stack
@@ -80,6 +82,40 @@ les deux modes de calcul et d'importer/exporter les membres :
   signalées sans bloquer le reste).
 
 Le changement de mode s'applique aux adhésions saisies après la bascule ; les dates déjà enregistrées ne sont pas recalculées.
+
+## Synchronisation MailPoet
+
+L'API officielle de MailPoet est une API PHP qui ne fonctionne qu'à l'intérieur de WordPress : un dépôt fournit donc
+deux éléments qui se complètent.
+
+### 1. Passerelle côté WordPress (`wordpress/mu-plugins/miniadherent-mailpoet-bridge.php`)
+
+Un petit mu-plugin expose les méthodes officielles `getLists` et `addSubscriber` via une route REST sécurisée par clé :
+
+1. Copier le fichier dans `wp-content/mu-plugins/` sur le site WordPress où MailPoet est actif.
+2. Remplacer la clé par défaut (`MINIADHERENT_MAILPOET_KEY`) par une valeur longue et aléatoire — directement dans le
+   fichier ou via `define(...)` dans `wp-config.php`.
+3. La passerelle expose `GET /wp-json/miniadherent/v1/lists` et `POST /wp-json/miniadherent/v1/subscribers`
+   (en-tête `X-MA-Key`). L'inscription utilise les options `send_confirmation_email = true` et
+   `schedule_welcome_email = true` : le double opt-in des réglages MailPoet est respecté.
+
+### 2. Application MiniAdherent
+
+Dans `.env`, renseigner :
+
+```env
+MAILPOET_BRIDGE_URL=https://mon-site-wordpress.example   # sans /wp-json
+MAILPOET_BRIDGE_KEY=<la clé définie dans le mu-plugin>
+```
+
+Sans ces variables (ou avec une valeur vide), la synchronisation est désactivée — l'application reste 100 % autonome.
+
+Comportement :
+- déclenchée à chaque **création d'adhérent** et à chaque **modification d'adresse email** (pas à l'import CSV) ;
+- si l'adhérent n'a que pseudo et email, le pseudo sert de Prénom et le Nom reste vide ;
+- l'inscription à la liste se fait sur la **seule liste en place**, référencée par `getLists` ;
+- un échec (WordPress injoignable, refus MailPoet) est journalisé sans jamais bloquer l'enregistrement de l'adhérent ;
+- un adhérent déjà inscrit (erreur MailPoet n° 12) est simplement ignoré.
 
 ## Dépannage
 

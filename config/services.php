@@ -14,6 +14,13 @@ return [
     |
     */
 
+    'mailpoet' => [
+        // URL du site WordPress hébergeant MailPoet et la passerelle MiniAdherent (mu-plugin).
+        // Laisser vide (ou clé vide) désactive la synchronisation newsletter.
+        'url' => env('MAILPOET_BRIDGE_URL'),
+        'key' => env('MAILPOET_BRIDGE_KEY'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

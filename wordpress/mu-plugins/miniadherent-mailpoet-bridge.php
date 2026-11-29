@@ -72,12 +72,13 @@ function miniadherent_mailpoet_check_key(): bool
         && hash_equals(MINIADHERENT_MAILPOET_KEY, $key);
 }
 
-function miniadherent_mailpoet_api(): \MailPoet\API\API
+function miniadherent_mailpoet_api(): \MailPoet\API\MP\v1\API
 {
     if (! class_exists(\MailPoet\API\API::class)) {
         throw new RuntimeException("Le plugin MailPoet n'est pas actif sur ce site.");
     }
 
+    // API::MP('v1') renvoie MailPoet\API\MP\v1\API (qui n'étend pas MailPoet\API\API).
     return \MailPoet\API\API::MP('v1');
 }
 
@@ -85,7 +86,7 @@ function miniadherent_mailpoet_lists(): array|WP_Error
 {
     try {
         $lists = miniadherent_mailpoet_api()->getLists();
-    } catch (\Exception $e) {
+    } catch (\Throwable $e) {
         return new WP_Error('mailpoet_error', $e->getMessage(), ['status' => 500]);
     }
 
@@ -115,7 +116,7 @@ function miniadherent_mailpoet_subscribe(WP_REST_Request $request): array|WP_Err
             $e->getMessage(),
             ['status' => 400, 'mailpoet_code' => $e->getCode()],
         );
-    } catch (\Exception $e) {
+    } catch (\Throwable $e) {
         return new WP_Error('mailpoet_error', $e->getMessage(), ['status' => 500]);
     }
 }

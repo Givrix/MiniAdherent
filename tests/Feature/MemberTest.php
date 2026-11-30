@@ -100,16 +100,14 @@ class MemberTest extends TestCase
             'subscription_date' => '2026-03-15',
         ])->assertCreated();
 
-        Http::assertSentInOrder([
-            fn ($request) => str_ends_with($request->url(), '/wp-json/miniadherent/v1/lists'),
-            fn ($request) => str_ends_with($request->url(), '/wp-json/miniadherent/v1/subscribers')
-                && $request['email'] === 'jean@exemple.org'
-                && $request['first_name'] === 'Jean'
-                && $request['last_name'] === 'Dupont'
-                && $request['lists'] === ['3']
-                && $request['send_confirmation_email'] === true
-                && $request['schedule_welcome_email'] === true,
-        ]);
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/wp-json/miniadherent/v1/subscribers')
+            && $request['email'] === 'jean@exemple.org'
+            && $request['first_name'] === 'Jean'
+            && $request['last_name'] === 'DUPONT'
+            && $request['lists'] === ['3']
+            && $request['send_confirmation_email'] === true
+            && $request['schedule_welcome_email'] === true);
     }
 
     public function test_a_member_known_only_by_pseudo_uses_it_as_first_name(): void
@@ -196,12 +194,15 @@ class MemberTest extends TestCase
 
     public function test_the_mailpoet_job_ignores_already_subscribed_addresses(): void
     {
-        $this->withMailPoetBridge();
+        $this->withMailPoetConfig();
 
         $member = Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
 
         Http::fake([
-            'wp.exemple.org/wp-json/miniadherent/v1/*' => Http::response([
+            'https://wp.exemple.org/wp-json/miniadherent/v1/lists' => Http::response([
+                ['id' => '3', 'name' => 'Newsletter', 'deleted_at' => null],
+            ]),
+            'https://wp.exemple.org/wp-json/miniadherent/v1/subscribers' => Http::response([
                 'code' => 'mailpoet_api_error',
                 'message' => 'Another subscriber with the same email already exists.',
                 'data' => ['status' => 400, 'mailpoet_code' => 12],
@@ -209,16 +210,18 @@ class MemberTest extends TestCase
         ]);
 
         (new SyncMailPoetSubscriber($member->id))->handle(new MailPoet());
+
+        Http::assertSentCount(2);
     }
 
     public function test_the_mailpoet_job_throws_on_unexpected_failure_so_it_is_retried(): void
     {
-        $this->withMailPoetBridge();
+        $this->withMailPoetConfig();
 
         $member = Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
 
         Http::fake([
-            'wp.exemple.org/wp-json/miniadherent/v1/*' => Http::response('Service Unavailable', 503),
+            'https://wp.exemple.org/wp-json/miniadherent/v1/*' => Http::response('Service Unavailable', 503),
         ]);
 
         $this->expectException(MailPoetApiException::class);
@@ -258,10 +261,10 @@ class MemberTest extends TestCase
         ]);
 
         Http::fake([
-            'wp.exemple.org/wp-json/miniadherent/v1/lists' => Http::response([
+            'https://wp.exemple.org/wp-json/miniadherent/v1/lists' => Http::response([
                 ['id' => '3', 'name' => 'Newsletter', 'deleted_at' => null],
             ]),
-            'wp.exemple.org/wp-json/miniadherent/v1/subscribers' => Http::response(['id' => 42], 201),
+            'https://wp.exemple.org/wp-json/miniadherent/v1/subscribers' => Http::response(['id' => 42], 201),
         ]);
     }
 

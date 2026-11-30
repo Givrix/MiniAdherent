@@ -17,8 +17,10 @@
                        class="text-sm transition {{ request()->routeIs('home') && request()->query('mode') !== 'self' ? 'font-semibold text-indigo-700' : 'text-slate-600 hover:text-slate-900' }}">Saisie</a>
                     <a href="{{ route('home', ['mode' => 'self']) }}"
                        class="text-sm transition {{ request()->routeIs('home') && request()->query('mode') === 'self' ? 'font-semibold text-indigo-700' : 'text-slate-600 hover:text-slate-900' }}">Autoinscription</a>
+                    @can('admin')
                     <a href="{{ route('settings.edit') }}"
                        class="text-sm transition {{ request()->routeIs('settings.edit') ? 'font-semibold text-indigo-700' : 'text-slate-600 hover:text-slate-900' }}">Paramètres</a>
+                    @endcan
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
                     <button type="submit" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-600 transition hover:bg-slate-50">

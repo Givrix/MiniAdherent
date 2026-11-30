@@ -32,5 +32,8 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Isole les tests de la configuration locale (.env) de la passerelle MailPoet. -->
+        <env name="MAILPOET_BRIDGE_URL" value=""/>
+        <env name="MAILPOET_BRIDGE_KEY" value=""/>
     </php>
 </phpunit>

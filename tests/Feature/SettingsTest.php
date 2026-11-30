@@ -22,7 +22,7 @@ class SettingsTest extends TestCase
 
     public function test_admin_can_switch_between_subscription_modes(): void
     {
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
 
         $this->get('/settings')->assertOk()->assertSee('Période fixe annuelle');
 
@@ -31,7 +31,7 @@ class SettingsTest extends TestCase
 
     public function test_fixed_mode_ends_the_membership_on_the_period_end_depending_on_the_switch_date(): void
     {
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
         $this->post('/settings', [
             'subscription_mode' => 'fixed',
             'fixed_period_end' => '31/07',
@@ -74,7 +74,7 @@ class SettingsTest extends TestCase
 
     public function test_fixed_mode_dates_are_configurable(): void
     {
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
         $this->post('/settings', [
             'subscription_mode' => 'fixed',
             'fixed_period_end' => '31/08',
@@ -100,7 +100,7 @@ class SettingsTest extends TestCase
 
     public function test_fixed_mode_dates_are_validated(): void
     {
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
 
         $this->post('/settings', [
             'subscription_mode' => 'fixed',
@@ -110,7 +110,7 @@ class SettingsTest extends TestCase
 
     public function test_fixed_mode_removal_restores_floating_behavior(): void
     {
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
         $this->post('/settings', ['subscription_mode' => 'fixed']);
         app('session.store')->flush();
         $this->post('/settings', ['subscription_mode' => 'floating']);
@@ -127,7 +127,7 @@ class SettingsTest extends TestCase
 
     public function test_export_returns_all_members_as_csv(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['is_admin' => true]);
         $this->actingAs($user);
 
         Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'pseudo' => 'jojo', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-03-15', 'subscription_end' => '2027-03-14']);
@@ -142,7 +142,7 @@ class SettingsTest extends TestCase
 
     public function test_import_creates_updates_and_reports_errors(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['is_admin' => true]);
         $this->actingAs($user);
 
         Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'email' => 'jean@exemple.org']);

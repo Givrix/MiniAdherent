@@ -199,7 +199,10 @@ class MemberTest extends TestCase
         $member = Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
 
         Http::fake([
-            'https://wp.exemple.org/wp-json/miniadherent/v1/*' => Http::response([
+            'https://wp.exemple.org/wp-json/miniadherent/v1/lists' => Http::response([
+                ['id' => '3', 'name' => 'Newsletter', 'deleted_at' => null],
+            ]),
+            'https://wp.exemple.org/wp-json/miniadherent/v1/subscribers' => Http::response([
                 'code' => 'mailpoet_api_error',
                 'message' => 'Another subscriber with the same email already exists.',
                 'data' => ['status' => 400, 'mailpoet_code' => 12],

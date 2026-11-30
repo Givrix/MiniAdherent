@@ -15,15 +15,18 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
 
-    Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
-    Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
-    Route::get('/members/export', [SettingsController::class, 'exportMembers'])->name('members.export');
-    Route::post('/members/import', [SettingsController::class, 'importMembers'])->name('members.import');
-
     Route::prefix('api/members')->group(function () {
         Route::put('/{member}', [MemberController::class, 'update'])->name('members.update');
         Route::delete('/{member}', [MemberController::class, 'destroy'])->name('members.destroy');
     });
+});
+
+// Paramètres et import/export CSV réservés au compte administrateur.
+Route::middleware(['auth', 'can:admin'])->group(function () {
+    Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
+    Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
+    Route::get('/members/export', [SettingsController::class, 'exportMembers'])->name('members.export');
+    Route::post('/members/import', [SettingsController::class, 'importMembers'])->name('members.import');
 });
 
 Route::prefix('api/members')->middleware('throttle:members-read')->group(function () {

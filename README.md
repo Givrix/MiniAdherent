@@ -55,11 +55,18 @@ la première exécution, sinon les identifiants par défaut sont
 `admin@exemple.org` / `M1niAdherent!` (à changer impérativement).
 
 Après toute modification de ces variables, réexécutez le seeder — il garantit
-qu'un seul compte de gestionnaire existe, celui du `.env` :
+que seuls les comptes définis dans le `.env` existent :
 
 ```sh
 php artisan db:seed --force
 ```
+
+### Rôles
+
+- **Administrateur** (`ADMIN_EMAIL` / `ADMIN_PASSWORD`) : toutes les fonctionnalités, y compris la page
+  Paramètres (mode de calcul, import/export CSV).
+- **Éditeur** (`EDITOR_EMAIL` / `EDITOR_PASSWORD`, optionnel) : gestion des adhérents (saisie, édition,
+  suppression, autoinscription) **sans** accès aux Paramètres. Laisser vide pour n'avoir que l'administrateur.
 
 ## Développement
 

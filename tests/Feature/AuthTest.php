@@ -44,6 +44,24 @@ class AuthTest extends TestCase
             ->assertSessionHasErrors('email');
     }
 
+    public function test_an_editor_cannot_access_settings_but_can_manage_members(): void
+    {
+        $editor = User::factory()->create(['is_admin' => false]);
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($editor)->get('/settings')->assertForbidden();
+        $this->actingAs($editor)->get('/members/export')->assertForbidden();
+
+        $this->actingAs($editor)->postJson('/api/members', [
+            'morphy' => 'phy',
+            'firstname' => 'Jean',
+            'lastname' => 'Dupont',
+            'email' => 'cree-par-editor@exemple.org',
+        ])->assertCreated();
+
+        $this->actingAs($admin)->get('/settings')->assertOk();
+    }
+
     public function test_a_connected_user_can_switch_to_the_self_registration_view(): void
     {
         $user = User::factory()->create();

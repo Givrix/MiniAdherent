@@ -64,6 +64,23 @@ class MemberTest extends TestCase
         $this->getJson('/api/members?firstname=inconnu')->assertOk()->assertJsonCount(0);
     }
 
+    public function test_search_is_insensitive_to_accents_and_case(): void
+    {
+        Member::create(['morphy' => 'phy', 'firstname' => 'Élodie', 'lastname' => 'PÉRÈS', 'pseudo' => 'Némo', 'company' => 'Crèmerie Àngelina', 'email' => 'elodie@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+
+        // Accents omis ou mal placés par le saisissant.
+        $this->getJson('/api/members?firstname=elodie')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?lastname=peres')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?pseudo=nemo')->assertOk()->assertJsonCount(1);
+
+        // Casse quelconque, avec ou sans accents.
+        $this->getJson('/api/members?firstname=ÉLODIE')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?lastname=Pérès')->assertOk()->assertJsonCount(1);
+
+        // Terme sans correspondance.
+        $this->getJson('/api/members?firstname=dupont')->assertOk()->assertJsonCount(0);
+    }
+
     public function test_guests_only_see_masked_results(): void
     {
         Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'pseudo' => 'jojo', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);

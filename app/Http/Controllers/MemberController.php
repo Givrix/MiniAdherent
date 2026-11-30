@@ -38,18 +38,15 @@ class MemberController extends Controller
         $hasFilter = false;
 
         // Recherche « foolproof » sur les champs d'identité : chaque terme saisi (quel que soit le champ
-        // prénom/nom/pseudo) doit correspondre à au moins un des champs d'identité, et tous les termes
-        // doivent correspondre. Une inversion nom/prénom, un pseudo saisi dans un champ de nom ou un
-        // ordre de mots inversé (« Dupont Jean ») aboutissent donc au même résultat.
+        // prénom/nom/pseudo) doit correspondre à l'empreinte de recherche normalisée du membre (prénom,
+        // nom, pseudo, société en minuscules sans accents), et tous les termes doivent correspondre.
+        // Une inversion nom/prénom, un pseudo saisi dans un champ de nom, un ordre de mots inversé
+        // (« Dupont Jean ») ou une différence de casse/accents aboutissent donc au même résultat.
         foreach (['firstname', 'lastname', 'pseudo'] as $field) {
             $terms = preg_split('/\s+/u', trim((string) $request->query($field, '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
             foreach ($terms as $term) {
-                $query->where(function ($q) use ($term) {
-                    foreach (['firstname', 'lastname', 'pseudo', 'company'] as $column) {
-                        $q->orWhere($column, 'like', "%{$term}%");
-                    }
-                });
+                $query->where('search', 'like', '%'.Member::normalize($term).'%');
 
                 $hasFilter = true;
             }

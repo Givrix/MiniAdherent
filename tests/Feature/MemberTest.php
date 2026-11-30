@@ -41,6 +41,29 @@ class MemberTest extends TestCase
         $this->assertNull($member->subscription_end);
     }
 
+    public function test_search_is_resilient_to_swapped_identity_fields(): void
+    {
+        Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'pseudo' => 'jojo', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+
+        // Nom saisi dans le champ prénom et inversement.
+        $this->getJson('/api/members?firstname=dupont')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?lastname=jean')->assertOk()->assertJsonCount(1);
+
+        // Pseudo retrouvé quel que soit le champ de saisie.
+        $this->getJson('/api/members?firstname=jojo')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?pseudo=jean')->assertOk()->assertJsonCount(1);
+
+        // Ordre des mots inversé dans un même champ.
+        $this->getJson('/api/members?firstname=Jean%20Dupont')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?firstname=Dupont%20Jean')->assertOk()->assertJsonCount(1);
+
+        // Combinaison de champs : chaque terme doit correspondre.
+        $this->getJson('/api/members?lastname=jean&firstname=dupont')->assertOk()->assertJsonCount(1);
+
+        // Terme sans correspondance.
+        $this->getJson('/api/members?firstname=inconnu')->assertOk()->assertJsonCount(0);
+    }
+
     public function test_guests_only_see_masked_results(): void
     {
         Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'pseudo' => 'jojo', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);

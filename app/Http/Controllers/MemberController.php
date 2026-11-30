@@ -36,7 +36,26 @@ class MemberController extends Controller
             ->limit(5);
 
         $hasFilter = false;
-        foreach (['firstname', 'lastname', 'pseudo', 'company', 'email'] as $field) {
+
+        // Recherche « foolproof » sur les champs d'identité : chaque terme saisi (quel que soit le champ
+        // prénom/nom/pseudo) doit correspondre à au moins un des champs d'identité, et tous les termes
+        // doivent correspondre. Une inversion nom/prénom, un pseudo saisi dans un champ de nom ou un
+        // ordre de mots inversé (« Dupont Jean ») aboutissent donc au même résultat.
+        foreach (['firstname', 'lastname', 'pseudo'] as $field) {
+            $terms = preg_split('/\s+/u', trim((string) $request->query($field, '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+            foreach ($terms as $term) {
+                $query->where(function ($q) use ($term) {
+                    foreach (['firstname', 'lastname', 'pseudo', 'company'] as $column) {
+                        $q->orWhere($column, 'like', "%{$term}%");
+                    }
+                });
+
+                $hasFilter = true;
+            }
+        }
+
+        foreach (['company', 'email'] as $field) {
             $value = trim((string) $request->query($field, ''));
             if ($value !== '') {
                 $query->where($field, 'like', "%{$value}%");

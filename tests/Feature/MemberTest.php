@@ -81,6 +81,23 @@ class MemberTest extends TestCase
         $this->getJson('/api/members?firstname=dupont')->assertOk()->assertJsonCount(0);
     }
 
+    public function test_search_matches_phonetic_variants(): void
+    {
+        Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'PERREZ', 'email' => 'j.perrez@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+        Member::create(['morphy' => 'phy', 'firstname' => 'Marie', 'lastname' => 'MARTIN', 'email' => 'm.martin@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+        Member::create(['morphy' => 'phy', 'firstname' => 'Léo', 'lastname' => 'DUPONT', 'email' => 'l.dupont@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+
+        // Orthographe correcte d'un nom mal orthographié en base (Perrez enregistré).
+        $this->getJson('/api/members?lastname=peres')->assertOk()->assertJsonCount(1);
+
+        // Variantes phonétiques : Dupond trouve Dupont, Martins trouve Martin.
+        $this->getJson('/api/members?lastname=dupond')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?lastname=martins')->assertOk()->assertJsonCount(1);
+
+        // Pas de fausse correspondance.
+        $this->getJson('/api/members?lastname=bernard')->assertOk()->assertJsonCount(0);
+    }
+
     public function test_guests_only_see_masked_results(): void
     {
         Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'pseudo' => 'jojo', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);

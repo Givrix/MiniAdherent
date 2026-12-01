@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Phonetic;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
@@ -19,8 +20,8 @@ class Member extends Model
         'created_at',
     ];
 
-    // Empreinte interne : jamais exposée dans les réponses JSON (vue publique notamment).
-    protected $hidden = ['search'];
+    // Empreintes internes : jamais exposées dans les réponses JSON (vue publique notamment).
+    protected $hidden = ['search', 'phonetic'];
 
     protected static function booted(): void
     {
@@ -28,6 +29,7 @@ class Member extends Model
         // insensible à la casse et aux accents, y compris sous SQLite.
         static::saving(function (self $member) {
             $member->search = $member->buildSearchIndex();
+            $member->phonetic = $member->buildPhoneticIndex();
         });
     }
 
@@ -44,6 +46,24 @@ class Member extends Model
     public static function normalize(?string $value): string
     {
         return Str::ascii(mb_strtolower(trim((string) $value)));
+    }
+
+    /** Codes phonétiques des mots des champs d'identité, séparés par des espaces. */
+    public function buildPhoneticIndex(): string
+    {
+        $codes = [];
+
+        foreach (['firstname', 'lastname', 'pseudo', 'company'] as $field) {
+            foreach (preg_split('/[^\\p{L}]+/u', (string) $this->$field, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+                $code = Phonetic::code($word);
+
+                if ($code !== '') {
+                    $codes[] = $code;
+                }
+            }
+        }
+
+        return implode(' ', array_unique($codes));
     }
 
     protected function casts(): array

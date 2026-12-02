@@ -41,6 +41,63 @@ class MemberTest extends TestCase
         $this->assertNull($member->subscription_end);
     }
 
+    public function test_search_is_resilient_to_swapped_identity_fields(): void
+    {
+        Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'pseudo' => 'jojo', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+
+        // Nom saisi dans le champ prénom et inversement.
+        $this->getJson('/api/members?firstname=dupont')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?lastname=jean')->assertOk()->assertJsonCount(1);
+
+        // Pseudo retrouvé quel que soit le champ de saisie.
+        $this->getJson('/api/members?firstname=jojo')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?pseudo=jean')->assertOk()->assertJsonCount(1);
+
+        // Ordre des mots inversé dans un même champ.
+        $this->getJson('/api/members?firstname=Jean%20Dupont')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?firstname=Dupont%20Jean')->assertOk()->assertJsonCount(1);
+
+        // Combinaison de champs : chaque terme doit correspondre.
+        $this->getJson('/api/members?lastname=jean&firstname=dupont')->assertOk()->assertJsonCount(1);
+
+        // Terme sans correspondance.
+        $this->getJson('/api/members?firstname=inconnu')->assertOk()->assertJsonCount(0);
+    }
+
+    public function test_search_is_insensitive_to_accents_and_case(): void
+    {
+        Member::create(['morphy' => 'phy', 'firstname' => 'Élodie', 'lastname' => 'PÉRÈS', 'pseudo' => 'Némo', 'company' => 'Crèmerie Àngelina', 'email' => 'elodie@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+
+        // Accents omis ou mal placés par le saisissant.
+        $this->getJson('/api/members?firstname=elodie')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?lastname=peres')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?pseudo=nemo')->assertOk()->assertJsonCount(1);
+
+        // Casse quelconque, avec ou sans accents.
+        $this->getJson('/api/members?firstname=ÉLODIE')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?lastname=Pérès')->assertOk()->assertJsonCount(1);
+
+        // Terme sans correspondance.
+        $this->getJson('/api/members?firstname=dupont')->assertOk()->assertJsonCount(0);
+    }
+
+    public function test_search_matches_phonetic_variants(): void
+    {
+        Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'PERREZ', 'email' => 'j.perrez@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+        Member::create(['morphy' => 'phy', 'firstname' => 'Marie', 'lastname' => 'MARTIN', 'email' => 'm.martin@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+        Member::create(['morphy' => 'phy', 'firstname' => 'Léo', 'lastname' => 'DUPONT', 'email' => 'l.dupont@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);
+
+        // Orthographe correcte d'un nom mal orthographié en base (Perrez enregistré).
+        $this->getJson('/api/members?lastname=peres')->assertOk()->assertJsonCount(1);
+
+        // Variantes phonétiques : Dupond trouve Dupont, Martins trouve Martin.
+        $this->getJson('/api/members?lastname=dupond')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/members?lastname=martins')->assertOk()->assertJsonCount(1);
+
+        // Pas de fausse correspondance.
+        $this->getJson('/api/members?lastname=bernard')->assertOk()->assertJsonCount(0);
+    }
+
     public function test_guests_only_see_masked_results(): void
     {
         Member::create(['morphy' => 'phy', 'firstname' => 'Jean', 'lastname' => 'DUPONT', 'pseudo' => 'jojo', 'email' => 'jean@exemple.org', 'subscription_date' => '2026-05-01', 'subscription_end' => '2027-05-01']);

@@ -6,6 +6,7 @@ use App\Jobs\SyncMailPoetSubscriber;
 use App\Models\Member;
 use App\Services\MailPoet;
 use App\Services\SubscriptionPeriod;
+use App\Support\Phonetic;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,7 +37,34 @@ class MemberController extends Controller
             ->limit(5);
 
         $hasFilter = false;
-        foreach (['firstname', 'lastname', 'pseudo', 'company', 'email'] as $field) {
+
+        // Recherche « foolproof » sur les champs d'identité : chaque terme saisi (quel que soit le champ
+        // prénom/nom/pseudo) doit correspondre à l'empreinte normalisée du membre (prénom, nom, pseudo,
+        // société en minuscules sans accents — recherche partielle au fil de la saisie) OU à son empreinte
+        // phonétique (codes soundex français — fautes d'orthographe phonétiquement proches : Perrez ≈
+        // Pérès, Dupond ≈ Dupont), et tous les termes doivent correspondre. Une inversion nom/prénom, un
+        // pseudo saisi dans un champ de nom, un ordre de mots inversé ou une différence de casse/accents
+        // aboutissent donc au même résultat.
+        foreach (['firstname', 'lastname', 'pseudo'] as $field) {
+            $terms = preg_split('/\s+/u', trim((string) $request->query($field, '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+            foreach ($terms as $term) {
+                $needle = Member::normalize($term);
+                $code = Phonetic::code($term);
+
+                $query->where(function ($q) use ($needle, $code) {
+                    $q->where('search', 'like', "%{$needle}%");
+
+                    if ($code !== '') {
+                        $q->orWhere('phonetic', 'like', "%{$code}%");
+                    }
+                });
+
+                $hasFilter = true;
+            }
+        }
+
+        foreach (['company', 'email'] as $field) {
             $value = trim((string) $request->query($field, ''));
             if ($value !== '') {
                 $query->where($field, 'like', "%{$value}%");

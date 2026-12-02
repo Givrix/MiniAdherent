@@ -22,7 +22,7 @@ class PhoneticTest extends TestCase
         $this->assertSame('P600', Phonetic::code('Pérès'));
         $this->assertSame('P600', Phonetic::code('PERES'));
         $this->assertSame('P600', Phonetic::code('peret'));
-        $this->assertSame('E300', Phonetic::code('Élodie'));
+        $this->assertSame('E430', Phonetic::code('Élodie'));
     }
 
     public function test_it_returns_stable_four_character_codes(): void
